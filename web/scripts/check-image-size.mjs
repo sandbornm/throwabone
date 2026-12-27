@@ -4,7 +4,7 @@
 // lockfile refresh that drops the override fails CI instead of passing quietly.
 // Copies are identified by the package's declared name, so npm aliases
 // (for example "legacy-image-parser": "npm:image-size@2.0.2") are caught too.
-import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, statSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,15 +33,26 @@ function isImageSizeDir(dir) {
   return readJson(join(dir, 'package.json'))?.name === 'image-size';
 }
 
-// Walks every directory under node_modules, including nested installs.
-export function findInstalled(dir, found = []) {
+// Walks package directories under node_modules, including nested installs.
+// Symlinks are followed only when they resolve to a directory, and each real
+// directory is visited once so linked packages and cycles are safe.
+export function findInstalled(dir, found = [], seen = new Set()) {
   if (!existsSync(dir)) return found;
+  const real = realpathSync(dir);
+  if (seen.has(real)) return found;
+  seen.add(real);
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, entry.name);
-    if (!entry.isDirectory() && !(entry.isSymbolicLink() && existsSync(p))) continue;
     if (entry.name === '.bin') continue;
+    const p = join(dir, entry.name);
+    let st;
+    try {
+      st = statSync(p);
+    } catch {
+      continue;
+    }
+    if (!st.isDirectory()) continue;
     if (isImageSizeDir(p)) found.push({ path: p, version: readJson(join(p, 'package.json')).version });
-    findInstalled(p, found);
+    findInstalled(p, found, seen);
   }
   return found;
 }
@@ -56,7 +67,7 @@ export function findLocked(lock) {
     .map(([path, meta]) => ({ path, version: meta.version }));
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) {
   const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'));
   const entries = [...findLocked(lock), ...findInstalled(join(root, 'node_modules'))];
   const bad = entries.filter((e) => isBelowMin(e.version));
