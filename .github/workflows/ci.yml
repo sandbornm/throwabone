@@ -33,6 +33,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit
       - run: node scripts/check-image-size.mjs
+      - run: node --test scripts/check-image-size.test.mjs
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
