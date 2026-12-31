@@ -4,6 +4,7 @@ updates:
     directory: /web
     schedule:
       interval: weekly
+      day: monday
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
@@ -24,9 +25,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: monday
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 5
     groups:
       actions:
+        applies-to: version-updates
         patterns:
           - "*"
+        update-types: [minor, patch]
